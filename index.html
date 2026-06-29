@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Anime List Tracker - Cloud Version</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --primary: #bb86fc;
+            --text: #ffffff;
+            --danger: #cf6679;
+            --success: #03dac6;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: var(--primary);
+        }
+        .form-container {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .form-group.full-width {
+            grid-column: span 2;
+        }
+        label { margin-bottom: 5px; font-weight: bold; }
+        input {
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #333;
+            background-color: #2c2c2c;
+            color: white;
+        }
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .btn-add { background-color: var(--primary); color: #000; grid-column: span 2; }
+        .btn-add:hover { opacity: 0.8; }
+        
+        .lists-container {
+            display: flex;
+            gap: 20px;
+        }
+        .list-section {
+            flex: 1;
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+        }
+        .list-section h2 { margin-top: 0; border-bottom: 2px solid #333; padding-bottom: 10px; }
+        
+        .anime-card {
+            display: flex;
+            background-color: #2c2c2c;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .anime-card img {
+            width: 100px;
+            height: 140px;
+            object-fit: cover;
+        }
+        .anime-info {
+            padding: 10px 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            width: 100%;
+        }
+        .anime-info h3 { margin: 0 0 5px 0; color: var(--primary); }
+        .anime-stats { font-size: 0.9em; color: #bbb; margin-bottom: 10px;}
+        .card-actions { display: flex; gap: 10px; }
+        
+        .btn-status { background-color: var(--success); color: #000; }
+        .btn-delete { background-color: var(--danger); color: #000; }
+        
+        @media (max-width: 768px) {
+            .form-container, .lists-container { grid-template-columns: 1fr; flex-direction: column; }
+            .form-group.full-width { grid-column: span 1; }
+            .btn-add { grid-column: span 1; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>⛩️ My Anime List (Cloud)</h1>
+    
+    <div class="form-container">
+        <div class="form-group full-width">
+            <label>Judul Anime</label>
+            <input type="text" id="title" placeholder="Contoh: Attack on Titan" required>
+        </div>
+        <div class="form-group">
+            <label>Jumlah Season</label>
+            <input type="number" id="season" placeholder="Contoh: 4" min="1" required>
+        </div>
+        <div class="form-group">
+            <label>Jumlah Episode</label>
+            <input type="number" id="episode" placeholder="Contoh: 87" min="1" required>
+        </div>
+        <div class="form-group full-width">
+            <label>Link Gambar Cover (URL)</label>
+            <input type="url" id="cover" placeholder="Contoh: https://link-gambar.com/gambar.jpg" required>
+        </div>
+        <button class="btn-add" onclick="addAnime()">+ Tambah Anime</button>
+    </div>
+
+    <div class="lists-container">
+        <div class="list-section">
+            <h2>⏳ Belum Ditonton</h2>
+            <div id="unwatchedList"></div>
+        </div>
+        <div class="list-section">
+            <h2>✅ Sudah Ditonton</h2>
+            <div id="watchedList"></div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    // 1. Import modul resmi Firebase dari CDN internet
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { 
+        getFirestore, 
+        collection, 
+        addDoc, 
+        onSnapshot, 
+        doc, 
+        updateDoc, 
+        deleteDoc,
+        query,
+        orderBy 
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // 2. ⚠️ GANTI DENGAN KONFIGURASI PRIBADI DARI FIREBASE CONSOLE ANDA ⚠️
+    const firebaseConfig = {
+        apiKey: " AIzaSyAqbOj9XDzfP4HMxGdYwej0GGkz53yOiSE",
+        authDomain: " http://kanimelist-1515.firebaseapp.com",
+        projectId: "kanimelist-1515",
+        storageBucket: "http://kanimelist-1515.firebasestorage.app",
+        messagingSenderId: "665359126992",
+        appId: " 1:665359126992:web:ecb25d7097bee59edb69d5"
+    };
+
+    // 3. Inisialisasi Firebase & Hubungkan ke Firestore Database
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const animeCollection = collection(db, "anime_list");
+
+    // Fungsi menambah anime ke Database Cloud
+    async function addAnime() {
+        const title = document.getElementById('title').value;
+        const season = document.getElementById('season').value;
+        const episode = document.getElementById('episode').value;
+        const cover = document.getElementById('cover').value || 'https://via.placeholder.com/100x140?text=No+Image';
+
+        if (!title || !season || !episode) {
+            alert('Mohon isi Judul, Season, dan Episode!');
+            return;
+        }
+
+        try {
+            await addDoc(animeCollection, {
+                title: title,
+                season: parseInt(season),
+                episode: parseInt(episode),
+                cover: cover,
+                isWatched: false,
+                createdAt: Date.now() // Digunakan untuk urutan input data terbaru
+            });
+
+            // Mengosongkan form input
+            document.getElementById('title').value = '';
+            document.getElementById('season').value = '';
+            document.getElementById('episode').value = '';
+            document.getElementById('cover').value = '';
+        } catch (error) {
+            console.error("Gagal menyimpan ke cloud: ", error);
+        }
+    }
+
+    // Fungsi mengubah status tonton di Database Cloud
+    async function toggleStatus(docId, currentStatus) {
+        const docRef = doc(db, "anime_list", docId);
+        try {
+            await updateDoc(docRef, {
+                isWatched: !currentStatus
+            });
+        } catch (error) {
+            console.error("Gagal mengubah status di cloud: ", error);
+        }
+    }
+
+    // Fungsi menghapus anime dari Database Cloud
+    async function deleteAnime(docId) {
+        if (confirm('Yakin ingin menghapus anime ini dari daftar cloud?')) {
+            const docRef = doc(db, "anime_list", docId);
+            try {
+                await deleteDoc(docRef);
+            } catch (error) {
+                console.error("Gagal menghapus data di cloud: ", error);
+            }
+        }
+    }
+
+    // 4. MEKANISME REAL-TIME: Otomatis memantau database cloud & memperbarui tampilan HTML
+    const q = query(animeCollection, orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+        const unwatchedContainer = document.getElementById('unwatchedList');
+        const watchedContainer = document.getElementById('watchedList');
+        
+        unwatchedContainer.innerHTML = '';
+        watchedContainer.innerHTML = '';
+
+        snapshot.forEach((docSnap) => {
+            const anime = docSnap.data();
+            const docId = docSnap.id; // Mengambil ID dokumen unik dari cloud Firebase
+
+            const card = document.createElement('div');
+            card.className = 'anime-card';
+            card.innerHTML = `
+                <img src="${anime.cover}" alt="Cover ${anime.title}">
+                <div class="anime-info">
+                    <div>
+                        <h3>${anime.title}</h3>
+                        <div class="anime-stats">
+                            Season: ${anime.season} | Episode: ${anime.episode}
+                        </div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn-status" onclick="toggleStatus('${docId}', ${anime.isWatched})">
+                            ${anime.isWatched ? '⏪ Batal Nonton' : '✅ Sudah Ditonton'}
+                        </button>
+                        <button class="btn-delete" onclick="deleteAnime('${docId}')">🗑️ Hapus</button>
+                    </div>
+                </div>
+            `;
+
+            if (anime.isWatched) {
+                watchedContainer.appendChild(card);
+            } else {
+                unwatchedContainer.appendChild(card);
+            }
+        });
+    });
+
+    // Mendaftarkan fungsi ke tingkat 'window' agar dapat diakses oleh tombol onclick di HTML
+    window.addAnime = addAnime;
+    window.toggleStatus = toggleStatus;
+    window.deleteAnime = deleteAnime;
+</script>
+
+</body>
+</html>
